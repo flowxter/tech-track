@@ -325,6 +325,45 @@ h1, h2, h3, p { margin-top: 0; }
 .dictable-label { min-height: 26px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .dictable-label label { color: #596d60; font-size: 9px; font-weight: 600; }
 
+/* MVP3: verificación facial (HU18, HU19, HU20) */
+.biometric-panel { display: grid; gap: 14px; }
+.biometric-card, .biometric-enroll { padding: 18px 19px; border: 1px solid #e6ece7; border-radius: 7px; background: #fff; }
+.biometric-card { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 13px; }
+.biometric-card-copy { display: grid; gap: 4px; color: #7a8981; font-size: 9px; }
+.biometric-card-copy strong { color: #3a5043; font-size: 12px; }
+.biometric-enroll { display: grid; gap: 14px; max-width: 640px; }
+.biometric-enroll > label, .issue-code-form label:not(.consent-check), .dialog-form label:not(.consent-check) { display: grid; gap: 6px; color: #596d60; font-size: 9px; font-weight: 600; }
+.biometric-enroll input:not([type="checkbox"]) { width: 100%; max-width: 220px; min-height: 38px; padding: 8px 10px; border: 1px solid #dfe7e0; border-radius: 5px; color: #344a3d; background: #fff; font-family: var(--mono); font-size: 14px; letter-spacing: 2px; }
+.consent-box { padding: 13px 14px; border: 1px solid #e3eee5; border-radius: 6px; color: #5f7468; background: rgba(232, 243, 234, .5); font-size: 9px; line-height: 1.55; }
+.consent-box strong { color: #3a5043; font-size: 10px; }
+.consent-box p { margin: 6px 0; }
+.consent-box ul { margin: 0 0 10px; padding-left: 17px; }
+.consent-check { display: flex !important; align-items: flex-start; gap: 8px; color: #3f5548; font-size: 9px; font-weight: 600; line-height: 1.45; }
+.consent-check input { width: auto !important; min-height: 0 !important; margin-top: 2px; accent-color: #235c4b; }
+.face-check { display: grid; justify-items: start; gap: 10px; }
+.face-check-status { margin: 0; display: flex; align-items: center; gap: 9px; color: #5f7468; font-size: 10px; }
+.face-check-error { margin: 0; padding: 9px 10px; border: 1px solid #f0d0c4; border-radius: 5px; color: #9a4b35; background: #fff4f0; font-size: 9px; line-height: 1.45; }
+.liveness-frame { width: 100%; max-width: 560px; overflow: hidden; border-radius: 7px; }
+.danger-button { color: #9a4b35; border-color: #f0d9cf; }
+.danger-button:hover { background: #fff4f0; }
+.task-start { display: grid; gap: 14px; }
+.task-start .form-intro span { line-height: 1.5; }
+.task-start-tips { margin: 0; padding-left: 18px; color: #6f8075; font-size: 9px; line-height: 1.6; }
+.task-start-alternative { margin: 0; display: flex; align-items: center; gap: 7px; color: #89968e; font-size: 9px; }
+.detail-status-actions { display: inline-flex; align-items: center; gap: 10px; }
+.admin-row-actions { display: inline-flex; gap: 6px; }
+.biometric-list { margin: 0; padding: 0; list-style: none; border: 1px solid #edf0ed; border-radius: 6px; }
+.biometric-list li { min-height: 52px; padding: 9px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 12px; border-bottom: 1px solid #edf0ed; }
+.biometric-list li:last-child { border-bottom: 0; }
+.biometric-list li > div { min-width: 0; display: grid; gap: 3px; }
+.biometric-list strong { color: #344a3d; font-size: 10px; }
+.biometric-list small { color: #89968e; font-size: 9px; }
+.issue-code-form { padding: 13px; display: grid; gap: 11px; border: 1px solid #dce6de; border-radius: 6px; background: #fbfcfa; }
+.issued-code { padding: 12px 13px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; border: 1px solid #cfe3d6; border-radius: 6px; color: #45604f; background: #eef6ef; font-size: 9px; line-height: 1.45; }
+.issued-code code { padding: 6px 10px; border-radius: 5px; color: #173e35; background: #fff; font-family: var(--mono); font-size: 17px; font-weight: 700; letter-spacing: 2px; }
+.admin-review-timeline li { flex-wrap: wrap; }
+.admin-review-timeline li small { flex-basis: 100%; color: #7a8981; font-size: 9px; }
+
 @media (max-width: 1060px) {
   .sidebar { width: 218px; flex-basis: 218px; }
   .topbar { padding: 0 28px; }
@@ -410,7 +449,7 @@ h1, h2, h3, p { margin-top: 0; }
   .history-entry-meta { grid-column: 2; justify-content: space-between; }
   .admin-activity-row { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; }
   .admin-activity-row time { grid-column: 2 / -1; }
-  .admin-review-button { grid-column: 3; grid-row: 2; }
+  .admin-review-button, .admin-row-actions { grid-column: 3; grid-row: 2; }
   .admin-assignment-form { padding: 13px 11px; }
   .admin-assignment-form .form-grid { grid-template-columns: 1fr; }
   .evidence-heading { align-items: flex-start; }
@@ -419,4 +458,8 @@ h1, h2, h3, p { margin-top: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+@media (max-width: 600px) {
+  .biometric-card, .biometric-list li, .issued-code { grid-template-columns: 1fr; }
+  .detail-status { flex-wrap: wrap; gap: 8px; }
 }

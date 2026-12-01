@@ -7,6 +7,7 @@ import { UserModel } from './models/User'
 import { TaskModel } from './models/Task'
 import { EquipmentModel } from './models/Equipment'
 import { EvidenceModel } from './models/Evidence'
+import { TaskStartLogModel } from './models/Biometric'
 
 // No dotenv ni connect(): ninguna prueba usa credenciales o registros compartidos.
 process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/unused-regression'
@@ -26,7 +27,7 @@ let base: string
 
 function query(value: unknown) {
   const chain = { select: (_?: unknown) => chain, populate: (..._args: unknown[]) => chain,
-    sort: (_?: unknown) => chain, lean: async () => value,
+    sort: (_?: unknown) => chain, limit: (_?: unknown) => chain, lean: async () => value,
     then: (resolve: (result: unknown) => unknown) => Promise.resolve(value).then(resolve) }
   return chain
 }
@@ -146,6 +147,8 @@ test('D06: lista, historial, detalle y supervisión comparten metadatos reales s
     assert.deepEqual(filter, { $or: [{ task: taskId, owner }] })
     return query([metadata])
   })
+  // MVP3: el detalle administrativo incluye además el registro mínimo de inicio (HU19-8).
+  stub(TaskStartLogModel, 'find', () => query([]))
   const list = await call('/tasks')
   const detail = await call(`/tasks/${taskId}`)
   const history = await call(`/equipment/${equipmentId}/history`)

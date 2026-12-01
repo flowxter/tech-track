@@ -46,6 +46,9 @@ Las instrucciones de ejecución local completas pertenecen a `README.md` y `docu
 | Backend | `CLIENT_ORIGIN` | **Origen exacto** del frontend público para CORS |
 | Backend (opcional) | `ASSEMBLYAI_API_KEY` | Activa el dictado por voz; secreto privado |
 | Backend (opcional) | `ELEVENLABS_API_KEY` | Activa la voz de ElevenLabs; sin ella se usa la del navegador; secreto privado |
+| Backend (opcional, MVP3) | `REKOGNITION_ACCESS_KEY_ID`, `REKOGNITION_SECRET_ACCESS_KEY` | Usuario IAM con permisos mínimos para Rekognition y STS; secreto privado. No usar `AWS_*`: Vercel reserva esos nombres |
+| Backend (opcional, MVP3) | `BIOMETRIC_ENCRYPTION_KEY` | 32 bytes en base64; cifra las referencias faciales. Si cambia, hay que volver a registrar los rostros |
+| Backend (opcional, MVP3) | `REKOGNITION_REGION`, `FACE_MATCH_THRESHOLD`, `LIVENESS_MIN_CONFIDENCE`, `ENROLLMENT_CODE_TTL_MINUTES` | Ajustes con valores por defecto; ver [guía de biometría](documentacion/guia-biometria.md) |
 | Backend local | `PORT` | Puerto de ejecución local; Vercel gestiona el servicio público |
 | Frontend (`front/`) | `VITE_API_URL` | URL del backend **con `/api`** al final |
 

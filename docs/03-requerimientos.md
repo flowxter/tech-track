@@ -90,3 +90,23 @@ La relación de referencia es **RF/RNF/RN → HU → criterio oficial de Jira �
 ChatGPT apoyó la estructuración de la especificación. Las decisiones funcionales concretas corresponden al equipo y deben conservar su soporte en `evidencias-ia/etapas/02-requerimientos/`.
 
 **Estado final:** requisitos especificados y utilizados como entrada de Arquitectura y Desarrollo; su cumplimiento se reporta exclusivamente en la etapa de Pruebas.
+
+## 9. Ampliación MVP3 — Visión computacional
+
+El Taller 3 agrega HU18, HU19 y HU20 con Amazon Rekognition. Sus criterios completos están en [historias-usuario.md](evidencias-ia/etapas/10-mvp3-vision-computacional/historias-usuario.md); aún no figuran en Jira.
+
+| ID | Comportamiento requerido | HU |
+|---|---|---|
+| RF-15 | Registrar el rostro del técnico con código de un solo uso, autorización expresa y prueba de presencia real; permitir eliminarlo | HU18 |
+| RF-16 | Verificar la identidad con Face Liveness y CompareFaces antes de pasar una tarea de Pendiente a En progreso, con alternativa administrativa | HU19 |
+| RF-17 | Emitir códigos de registro temporales, de un solo uso y con intentos limitados, previa verificación independiente de identidad | HU20 |
+
+| ID | Requisito o regla |
+|---|---|
+| RNF-B1 | La referencia facial se almacena cifrada y nunca se expone en respuestas de la API |
+| RNF-B2 | Las claves de AWS permanecen en el servidor; el navegador solo recibe credenciales temporales limitadas a Face Liveness |
+| RN-08 | Iniciar una tarea exige verificación facial aprobada o inicio asistido por un administrador; la API no admite otra vía |
+| RN-09 | Del inicio de cada tarea se registra método, resultado y autorizador, sin datos biométricos |
+| RN-10 | El registro biométrico es voluntario; quien no lo use inicia sus tareas con el procedimiento asistido |
+
+Los umbrales, la vigencia de los códigos y el alcance de RN-08 son propuestas pendientes de validación humana: ver [validacion-hitl.md](evidencias-ia/etapas/10-mvp3-vision-computacional/validacion-hitl.md).

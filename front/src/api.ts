@@ -1,4 +1,7 @@
-import type { AdminActivity, AdminEquipment, AuthResult, Equipment, Task, TaskStatus, User, VoiceDocumentationDraft, VoiceTaskDraft } from './types'
+import type {
+  AdminActivity, AdminBiometricTechnician, AdminEquipment, AuthResult, BiometricStatus, Equipment, IdentityCheckMethod,
+  LivenessStart, Task, TaskStatus, User, VoiceDocumentationDraft, VoiceTaskDraft,
+} from './types'
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api'
 
@@ -93,6 +96,23 @@ export function createApi(signal?: AbortSignal) {
     createAssignedTask: (token: string, data: { title: string; description: string; technicianId: string; equipmentId: string }) =>
       request<{ message: string; task: AdminActivity }>('/admin/tasks', { method: 'POST', body: JSON.stringify(data) }, token),
     getAdminTask: (token: string, id: string) => request<{ task: AdminActivity }>(`/admin/tasks/${id}`, {}, token).then(({ task }) => task),
+    // MVP3: verificación facial (HU18, HU19, HU20).
+    getBiometricStatus: (token: string) => request<BiometricStatus>('/biometrics/me', {}, token),
+    startEnrollment: (token: string, data: { code: string; consent: boolean; consentVersion: string }) =>
+      request<LivenessStart>('/biometrics/enrollment/session', { method: 'POST', body: JSON.stringify(data) }, token),
+    completeEnrollment: (token: string, sessionId: string) =>
+      request<{ message: string }>('/biometrics/enrollment/complete', { method: 'POST', body: JSON.stringify({ sessionId }) }, token),
+    deleteBiometrics: (token: string) => request<{ message: string }>('/biometrics/me', { method: 'DELETE' }, token),
+    startTaskVerification: (token: string, taskId: string) =>
+      request<LivenessStart>(`/tasks/${taskId}/start/session`, { method: 'POST' }, token),
+    completeTaskStart: (token: string, taskId: string, sessionId: string) =>
+      request<{ message: string; task: Task }>(`/tasks/${taskId}/start`, { method: 'POST', body: JSON.stringify({ sessionId }) }, token),
+    getAdminBiometrics: (token: string) =>
+      request<{ configured: boolean; technicians: AdminBiometricTechnician[] }>('/admin/biometrics', {}, token),
+    issueEnrollmentCode: (token: string, technicianId: string, data: { identityCheckMethod: IdentityCheckMethod; identityConfirmed: boolean; note: string }) =>
+      request<{ message: string; code: string; expiresAt: string }>(`/admin/technicians/${technicianId}/enrollment-code`, { method: 'POST', body: JSON.stringify(data) }, token),
+    adminStartTask: (token: string, taskId: string, data: { identityConfirmed: boolean; reason: string }) =>
+      request<{ message: string; task: AdminActivity }>(`/admin/tasks/${taskId}/start`, { method: 'POST', body: JSON.stringify(data) }, token),
     createEquipment: (token: string, data: Omit<Equipment, '_id' | 'createdAt'>) =>
       request<{ equipment: Equipment }>('/equipment', { method: 'POST', body: JSON.stringify(data) }, token).then(({ equipment }) => equipment),
   }
