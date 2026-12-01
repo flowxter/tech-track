@@ -16,6 +16,7 @@ TechTrack es una aplicación web para registrar equipos informáticos y document
 | Seguridad y validación | JWT, bcrypt, Zod, Helmet, CORS |
 | Archivos de evidencia | Multer, Sharp; almacenamiento en MongoDB |
 | Voz (opcional) | AssemblyAI (voz a texto), ElevenLabs (texto a voz), MediaRecorder y Web Speech en el navegador |
+| Visión computacional (opcional, MVP3) | Amazon Rekognition Face Liveness y CompareFaces, AWS STS y `@aws-amplify/ui-react-liveness` |
 | Repositorio | GitHub |
 
 La solución utiliza una **arquitectura web cliente-servidor**: el frontend consume una API HTTP/JSON, que aplica las reglas de negocio y accede a MongoDB. No es una arquitectura de microservicios.
@@ -118,6 +119,7 @@ La ruta `/api/health` responde con el estado de la API. Su resultado no reemplaz
 | Evidencias | Carga y lectura autenticada de imágenes | `/api/tasks/:id/evidence`, `/api/tasks/:id/evidence/:evidenceId/content` |
 | Administración | Consulta de actividades y asignación de tareas | `/api/admin/activities`, `/api/admin/tasks` |
 | Voz | Transcripción, borradores por dictado y lectura en voz alta | `/api/voice/transcribe`, `/api/voice/task-draft`, `/api/voice/assignment-draft`, `/api/voice/documentation-draft`, `/api/voice/speech` |
+| Biometría (MVP3) | Registro facial, verificación para iniciar tareas, códigos de registro e inicio asistido | `/api/biometrics/*`, `/api/tasks/:id/start`, `/api/admin/biometrics`, `/api/admin/technicians/:id/enrollment-code`, `/api/admin/tasks/:id/start` |
 
 La mayoría de las rutas exige el encabezado `Authorization: Bearer <token>`. El backend diferencia los roles `TECHNICIAN` y `ADMIN`.
 
@@ -133,6 +135,17 @@ Los estados de una tarea son **Pendiente → En progreso → Completada**. Las i
 | `spokenText.ts` | Utilidades compartidas: palabras clave habladas y comparación de identificadores |
 
 Un dictado nunca modifica datos por sí solo: rellena el formulario para que la persona lo revise y confirme. La interpretación se basa en reglas y no en un modelo de lenguaje, por lo que es predecible y no tiene costo adicional, pero depende de que se usen las palabras clave o frases previstas.
+
+**Módulo de biometría (MVP3).** Iniciar una tarea pendiente exige Face Liveness y CompareFaces, o el inicio asistido de un administrador; `PATCH /status` ya no permite esa transición. El navegador recibe credenciales STS de 15 minutos limitadas a `StartFaceLivenessSession`, y la referencia facial se guarda cifrada con AES-256-GCM. La lógica se divide así:
+
+| Archivo en `back/src/modules/biometrics/` | Responsabilidad |
+|---|---|
+| `biometrics.routes.ts` | Rutas del técnico y cupo de 20 operaciones cada 15 minutos |
+| `biometricService.ts` | Flujos de registro, verificación, inicio asistido y códigos |
+| `rekognitionClient.ts` | Comunicación con Rekognition y STS y traducción de sus errores |
+| `verificationDecision.ts`, `enrollmentCode.ts`, `biometricCrypto.ts` | Reglas de aprobación, códigos y cifrado; no dependen de AWS |
+
+Configuración y operación: [guia-biometria.md](guia-biometria.md).
 
 **Referencia funcional:** HU01–HU12 en Jira (`MGDST-1` a `MGDST-12`). HU10 corresponde al **historial del equipo** y HU11 al **detalle de tarea**, aunque el README del repositorio presenta esos dos números intercambiados.
 
@@ -165,6 +178,7 @@ Los procedimientos y hallazgos se documentan en `docs/evidencias-ia/etapas/06-pr
 - Las cuentas y registros QA deben identificarse y mantenerse separados de la información del equipo.
 - El uso de JWT en almacenamiento del navegador corresponde al alcance actual del MVP; requiere revisión antes de un entorno de producción.
 - La voz dictada y los textos leídos se envían a AssemblyAI y ElevenLabs. TechTrack no almacena el audio, pero no debe dictarse información sensible sin revisar las políticas de datos de esos proveedores.
+- Las referencias faciales son datos sensibles: se guardan cifradas, se pueden eliminar a pedido y requieren autorización expresa versionada. Perder `BIOMETRIC_ENCRYPTION_KEY` obliga a registrar de nuevo los rostros. Las verificaciones tienen costo en AWS: configurar un presupuesto con alerta antes de probar.
 - El cupo de voz (60 solicitudes cada 15 minutos por cuenta) se lleva en memoria; en funciones serverless es por instancia, así que limita el abuso de forma aproximada y no sustituye una alerta de consumo en cada proveedor.
 
 **Limitaciones identificadas en las pruebas:**

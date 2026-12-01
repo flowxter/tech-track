@@ -11,6 +11,8 @@ import { canTransitionTaskStatus } from './taskStatus'
 import { isValidEvidenceImage } from './evidenceValidation'
 import { validateObjectId } from '../../middleware/validateObjectId'
 import { withTaskEvidence } from './taskEvidence'
+import { completeTaskVerification, startTaskVerification } from '../biometrics/biometricService'
+import { biometricLimiter } from '../biometrics/biometrics.routes'
 
 const router = Router()
 const evidenceUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } })
@@ -20,6 +22,7 @@ const createTaskSchema = z.object({
   equipmentId: z.string().regex(/^[a-f\d]{24}$/i, 'Selecciona un equipo válido.'),
 })
 const statusSchema = z.object({ status: z.enum(taskStatuses) })
+const startTaskSchema = z.object({ sessionId: z.string().uuid('La sesión de verificación no es válida.') })
 const documentationSchema = z.object({
   problemReported: z.string().trim().max(3000).optional(),
   diagnosis: z.string().trim().max(5000).optional(),
@@ -90,6 +93,10 @@ router.patch('/:id/status', asyncHandler(async (request, response) => {
   if (task.status !== input.data.status && !canTransitionTaskStatus(task.status as TaskStatus, input.data.status)) {
     throw new HttpError(409, `No se permite cambiar de ${task.status} a ${input.data.status}.`)
   }
+  // HU19-7: iniciar una tarea solo es posible con verificación facial o inicio asistido.
+  if (task.status === 'PENDING' && input.data.status === 'IN_PROGRESS') {
+    throw new HttpError(403, 'Para iniciar la tarea debes verificar tu identidad con reconocimiento facial.')
+  }
   if (task.status !== input.data.status) {
     task.status = input.data.status
     task.statusHistory.push({ status: input.data.status, changedAt: new Date() })
@@ -98,7 +105,22 @@ router.patch('/:id/status', asyncHandler(async (request, response) => {
   response.json({ message: 'Estado actualizado correctamente.', task: await taskWithEvidence(String(task._id), request.authUser!.id) })
 }))
 
-router.patch('/:id/documentation', asyncHandler(async (request, response) => {
+/** HU19 paso 1: crea la sesión de Face Liveness ligada a esta tarea pendiente. */
+router.post('/:id/start/session', biometricLimiter, asyncHandler(async (request, response) => {
+  response.setHeader('Cache-Control', 'private, no-store')
+  response.status(201).json(await startTaskVerification(String(request.params.id), request.authUser!.id))
+}))
+
+/** HU19 paso 2: presencia real + CompareFaces; solo entonces PENDING → IN_PROGRESS. */
+router.post('/:id/start', asyncHandler(async (request, response) => {
+  const input = startTaskSchema.safeParse(request.body)
+  if (!input.success) throw new HttpError(400, input.error.issues[0]?.message ?? 'La sesión de verificación no es válida.')
+  const taskId = String(request.params.id)
+  await completeTaskVerification(taskId, request.authUser!.id, input.data.sessionId)
+  response.json({ message: 'Identidad verificada. La tarea está en progreso.', task: await taskWithEvidence(taskId, request.authUser!.id) })
+}))
+
+router.patch('/:id/documentation',asyncHandler(async (request, response) => {
   const input = documentationSchema.safeParse(request.body)
   if (!input.success) throw new HttpError(400, input.error.issues[0]?.message ?? 'Revisa la documentación enviada.')
   const task = await TaskModel.findOne({ _id: request.params.id, owner: request.authUser!.id })

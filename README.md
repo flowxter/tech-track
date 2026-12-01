@@ -9,6 +9,7 @@ Aplicación web para gestionar y dar trazabilidad a intervenciones de soporte y 
 - **Persistencia:** MongoDB Atlas con Mongoose.
 - **Validación y seguridad:** Zod, bcrypt, JWT, Helmet, CORS y limitación de intentos de acceso.
 - **Voz (opcional):** AssemblyAI para transcribir dictados y ElevenLabs para leer en voz alta.
+- **Visión computacional (opcional, MVP3):** Amazon Rekognition Face Liveness y CompareFaces para verificar la identidad del técnico al iniciar tareas.
 
 ## Estructura
 
@@ -21,6 +22,7 @@ front/
       NewTaskForm.tsx      Nueva tarea, escrita o dictada
       AssignmentForm.tsx   Asignación administrativa, escrita o dictada
     voice/                 Grabación, botones de dictado, lectura en voz alta y guiones
+    biometrics/            Registro facial, verificación para iniciar tareas y códigos de registro
     TechTrackApp.tsx       Consola de tareas y equipos
     TechTrackApp.css       Sistema visual responsive
     types.ts               Contratos del cliente
@@ -34,6 +36,7 @@ back/
       equipment/           Inventario de equipos
       tasks/               Tareas, documentación y transiciones
       voice/               Clientes de AssemblyAI y ElevenLabs e intérprete de dictados
+      biometrics/          Rekognition, cifrado de referencias faciales y códigos de un solo uso
     utils/                 Errores y controladores async
 ```
 
@@ -88,16 +91,28 @@ El dictado nunca guarda por sí solo: rellena el formulario y la persona revisa 
 
 TechTrack no almacena el audio, pero la voz y los textos leídos se envían a AssemblyAI y ElevenLabs, sujetos a sus políticas de datos. El micrófono requiere HTTPS o `localhost`.
 
+## Verificación facial (MVP3)
+
+Para iniciar una tarea pendiente, el técnico verifica su identidad con la cámara: Face Liveness comprueba que es una persona real y CompareFaces la compara con su registro. Para registrarse necesita un código de un solo uso que emite el administrador después de comprobar su identidad por otro medio. Quien no use biometría inicia sus tareas con el **inicio asistido** del administrador.
+
+| Variable | Efecto |
+| --- | --- |
+| `REKOGNITION_ACCESS_KEY_ID`, `REKOGNITION_SECRET_ACCESS_KEY` | Claves de un usuario IAM con permisos mínimos |
+| `BIOMETRIC_ENCRYPTION_KEY` | Clave AES-256 (32 bytes en base64) que cifra las referencias faciales |
+| `REKOGNITION_REGION`, `FACE_MATCH_THRESHOLD`, `LIVENESS_MIN_CONFIDENCE`, `ENROLLMENT_CODE_TTL_MINUTES` | Opcionales; ver la guía |
+
+Sin las tres primeras variables, la verificación responde 503 y las tareas solo se pueden iniciar con el inicio asistido. La configuración de AWS paso a paso, los costos y la operación están en [docs/documentacion/guia-biometria.md](docs/documentacion/guia-biometria.md). Las historias, la trazabilidad y las decisiones HITL pendientes están en [docs/evidencias-ia/etapas/10-mvp3-vision-computacional/](docs/evidencias-ia/etapas/10-mvp3-vision-computacional/).
+
 ## Despliegue en Vercel
 
 El repositorio puede desplegarse como dos proyectos Vercel conectados al mismo repositorio:
 
 1. **API:** crea un proyecto con `back` como **Root Directory** y deja que Vercel detecte Express. La entrada `src/app.ts` exporta la aplicación; la conexión MongoDB se asegura por solicitud y se reutiliza entre invocaciones calientes. No configures un comando de salida estática.
-2. En el proyecto de la API agrega `MONGODB_URI`, `JWT_SECRET` (aleatorio, mínimo 32 caracteres), `JWT_EXPIRES_IN=8h` y `CLIENT_ORIGIN` con el origen exacto del frontend desplegado, sin barra final. Para las funciones de voz agrega también `ASSEMBLYAI_API_KEY` y `ELEVENLABS_API_KEY`. Vercel administra `PORT` automáticamente.
+2. En el proyecto de la API agrega `MONGODB_URI`, `JWT_SECRET` (aleatorio, mínimo 32 caracteres), `JWT_EXPIRES_IN=8h` y `CLIENT_ORIGIN` con el origen exacto del frontend desplegado, sin barra final. Para las funciones de voz agrega también `ASSEMBLYAI_API_KEY` y `ELEVENLABS_API_KEY`; para la verificación facial, `REKOGNITION_ACCESS_KEY_ID`, `REKOGNITION_SECRET_ACCESS_KEY` y `BIOMETRIC_ENCRYPTION_KEY`. Vercel administra `PORT` automáticamente.
 3. **Frontend:** crea otro proyecto del mismo repositorio, con `front` como **Root Directory**, `npm run build` como comando de build y `dist` como directorio de salida.
 4. En el frontend agrega `VITE_API_URL=https://<dominio-api>.vercel.app/api`. Después del primer despliegue, copia el dominio asignado y úsalo como `CLIENT_ORIGIN` en el backend; vuelve a desplegar ambos proyectos tras guardar las variables.
 
-La API también puede permanecer en Render; en ese caso, `CLIENT_ORIGIN` debe ser el dominio Vercel y `VITE_API_URL` debe apuntar al dominio Render. Nunca expongas `MONGODB_URI`, `JWT_SECRET` ni las claves de voz como variables `VITE_*`.
+La API también puede permanecer en Render; en ese caso, `CLIENT_ORIGIN` debe ser el dominio Vercel y `VITE_API_URL` debe apuntar al dominio Render. Nunca expongas `MONGODB_URI`, `JWT_SECRET`, las claves de voz ni las de AWS como variables `VITE_*`.
 
 ## Flujo implementado
 
@@ -116,6 +131,9 @@ El Sprint 1 cubre registro, inicio/cierre de sesión, equipos, tareas y transici
 | HU-10 Detalle completo | Detalle autorizado con equipo, estado, fechas, documentación y galería de evidencias |
 | HU-11 Historial de equipo | Consulta por equipo ordenada por última actualización, con acceso al detalle de cada tarea |
 | HU-12 Supervisión | Revisión global de tareas y documentos, evidencia autenticada y asignación de tareas a técnicos; limitado al rol `ADMIN` |
+| HU-18 Registro biométrico (MVP3) | Código de un solo uso, autorización expresa, Face Liveness y referencia cifrada; el técnico puede eliminarla |
+| HU-19 Verificación para iniciar (MVP3) | Face Liveness + CompareFaces antes de `PENDING → IN_PROGRESS`; reintento, inicio asistido y registro mínimo |
+| HU-20 Código de registro (MVP3) | Código temporal ligado al técnico, 5 intentos, reemisión que invalida el anterior y verificación previa de identidad |
 
 ## API inicial
 
@@ -131,7 +149,9 @@ Todas las rutas salvo salud, registro y login requieren `Authorization: Bearer <
 | GET / POST | `/api/equipment` | Listar o registrar equipos propios |
 | GET / POST | `/api/tasks` | Listar o crear tareas propias |
 | GET | `/api/tasks/:id` | Consultar detalle autorizado |
-| PATCH | `/api/tasks/:id/status` | Avanzar el estado de la tarea |
+| PATCH | `/api/tasks/:id/status` | Completar una tarea en progreso. Iniciarla (`PENDING → IN_PROGRESS`) responde 403: exige verificación facial |
+| POST | `/api/tasks/:id/start/session` | Crear la sesión de Face Liveness para iniciar la tarea |
+| POST | `/api/tasks/:id/start` | Verificar la identidad (`{ sessionId }`) y pasar la tarea a `IN_PROGRESS` |
 | PATCH | `/api/tasks/:id/documentation` | Guardar documentación técnica |
 | POST | `/api/tasks/:id/evidence` | Adjuntar una imagen JPG, PNG o WEBP (máximo 5 MB) como campo multipart `image` |
 | GET | `/api/tasks/:id/evidence/:evidenceId/content` | Leer una evidencia con autenticación |
@@ -146,6 +166,12 @@ Todas las rutas salvo salud, registro y login requieren `Authorization: Bearer <
 | POST | `/api/voice/assignment-draft` | Transcribir y proponer una asignación con técnicos y sus equipos; requiere rol `ADMIN` |
 | POST | `/api/voice/documentation-draft` | Transcribir y repartir un informe entre los campos de la documentación |
 | POST | `/api/voice/speech` | Generar audio MP3 de un texto de hasta 2500 caracteres |
+| GET / DELETE | `/api/biometrics/me` | Consultar o eliminar el registro biométrico propio |
+| POST | `/api/biometrics/enrollment/session` | Validar código y autorización y abrir la sesión de registro; solo `TECHNICIAN` |
+| POST | `/api/biometrics/enrollment/complete` | Guardar la referencia facial cifrada tras la prueba de vida |
+| GET | `/api/admin/biometrics` | Estado biométrico y códigos vigentes por técnico; requiere rol `ADMIN` |
+| POST | `/api/admin/technicians/:id/enrollment-code` | Emitir un código de registro (invalida el anterior); requiere rol `ADMIN` |
+| POST | `/api/admin/tasks/:id/start` | Inicio asistido con confirmación de identidad y motivo; requiere rol `ADMIN` |
 
 Las imágenes se guardan como binario en MongoDB y no se sirven desde una ruta pública. Para probar la vista administrativa localmente, el script `npm run seed:test-user --prefix back` admite `TEST_USER_ROLE=ADMIN`; por defecto crea un técnico. Define `TEST_USER_PASSWORD` solo en el `.env` local y no habilites este mecanismo como ruta pública.
 

@@ -34,7 +34,8 @@ async function setup(options = {}) {
   const context = await browser.newContext({ permissions: ['microphone'] })
   const page = await context.newPage()
   page.setDefaultTimeout(10000)
-  const state = { A: fixtures('A'), B: fixtures('B'), statusWrites: 0, docsWrites: 0, detailsStarted: 0, historyStarted: 0, imageStarted: 0, imageURLs: 0, revokedURLs: 0, voiceUploads: [], assignments: [], taskCreates: [] }
+  const state = { A: fixtures('A'), B: fixtures('B'), statusWrites: 0, docsWrites: 0, detailsStarted: 0, historyStarted: 0, imageStarted: 0, imageURLs: 0, revokedURLs: 0, voiceUploads: [], assignments: [], taskCreates: [], biometricRequests: [] }
+  if (options.pendingTask) state.A.task.status = 'PENDING'
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.addInitScript(() => {
@@ -83,8 +84,27 @@ async function setup(options = {}) {
       if (path === '/voice/task-draft') return json({ text: 'x', draft: { title: 'Cambiar disco', description: 'Hace ruido.', equipmentId: data.equipment._id, technicianId: null } })
       if (path === '/voice/assignment-draft') return json({ text: 'x', draft: { title: 'Cambiar pantalla', description: '', equipmentId: state.B.equipment._id, technicianId: profiles.B._id } })
     }
+    // MVP3: biometría. La cámara de AWS no se ejercita aquí; se prueban los flujos que la rodean.
+    if (path === '/biometrics/me') return json({ configured: true, enrolled: false, enrolledAt: null, consentAt: null, consentVersion: 'fixture-consent' })
+    if (path === '/biometrics/enrollment/session') {
+      state.biometricRequests.push({ path, body: request.postDataJSON() })
+      return json({ message: 'Código incorrecto. Te quedan 4 intentos.' }, 400)
+    }
+    if (/^\/tasks\/[^/]+\/start\/session$/.test(path)) {
+      state.biometricRequests.push({ path })
+      return json({ message: 'No tienes registro biométrico. Regístralo en «Verificación facial» o solicita al administrador el inicio asistido.' }, 409)
+    }
+    if (path === '/admin/biometrics') return json({ configured: true, technicians: [{ _id: profiles.B._id, name: profiles.B.name, email: profiles.B.email, enrolledAt: null, activeCode: null }] })
+    if (path.endsWith('/enrollment-code')) {
+      state.biometricRequests.push({ path, body: request.postDataJSON() })
+      return json({ message: 'Código emitido para Técnico B.', code: 'ABCD-EF23', expiresAt: '2099-01-01T00:30:00.000Z' }, 201)
+    }
+    if (/^\/admin\/tasks\/[^/]+\/start$/.test(path)) {
+      state.biometricRequests.push({ path, body: request.postDataJSON() })
+      return json({ message: 'Inicio asistido registrado. La tarea está en progreso.', task: { ...state.B.task, status: 'IN_PROGRESS', owner: profiles.B, startLog: [] } })
+    }
     if (path === '/admin/technicians') return json({ technicians: [profiles.A, profiles.B], equipment: [{ ...state.A.equipment, owner: profiles.A._id }, { ...state.B.equipment, owner: profiles.B._id }] })
-    if (path === '/admin/activities') return json({ activities: [] })
+    if (path === '/admin/activities') return json({ activities: options.pendingActivity ? [{ ...state.B.task, status: 'PENDING', owner: profiles.B }] : [] })
     if (path === '/admin/tasks') {
       state.assignments.push(request.postDataJSON())
       return json({ message: 'Tarea asignada a Técnico B.', task: { ...state.B.task, owner: profiles.B } }, 201)
@@ -434,6 +454,57 @@ try {
     assert.equal(state.docsWrites, 0)
     assert.match(state.voiceUploads[0].contentType, /^multipart\/form-data/)
     await page.getByText('Hay cambios sin guardar.').waitFor()
+  })
+  await run('MVP3 HU19-1/4/5: «Iniciar tarea» exige verificación facial, informa el error y no cambia el estado', { pendingTask: true }, async ({ page, state }) => {
+    await login(page, 'A'); await openDetail(page)
+    await page.getByRole('button', { name: 'Iniciar tarea', exact: true }).click()
+    const verification = page.getByRole('dialog', { name: 'Verificar identidad para iniciar' })
+    await verification.getByRole('button', { name: 'Verificar identidad e iniciar' }).click()
+    await verification.getByRole('alert').filter({ hasText: 'No tienes registro biométrico' }).waitFor()
+    await verification.getByRole('button', { name: 'Reintentar verificación' }).waitFor()
+    assert.equal(state.statusWrites, 0)
+    // Escape cierra solo la verificación; el detalle sigue abierto y la tarea pendiente.
+    await page.keyboard.press('Escape')
+    await verification.waitFor({ state: 'detached' })
+    assert.equal(await page.getByRole('dialog', { name: 'Detalle de intervención' }).getByLabel('Cambiar estado de tarea').inputValue(), 'PENDING')
+    await page.getByRole('dialog', { name: 'Detalle de intervención' }).getByLabel('Cambiar estado de tarea').selectOption('IN_PROGRESS')
+    await verification.waitFor()
+    assert.equal(state.statusWrites, 0)
+    assert.deepEqual(state.biometricRequests.map(({ path }) => path), ['/tasks/A/start/session'])
+  })
+  await run('MVP3 HU18-2/3: el registro exige código y autorización expresa antes de abrir la cámara', {}, async ({ page, state }) => {
+    await login(page, 'A')
+    await page.getByTitle('Verificación facial', { exact: true }).click()
+    const start = page.getByRole('button', { name: 'Validar código y abrir la cámara' })
+    await start.waitFor()
+    assert.equal(await start.isDisabled(), true)
+    await page.getByLabel('Código de registro').fill('zzzz-zzzz')
+    assert.equal(await start.isDisabled(), true, 'Sin autorización no se puede continuar')
+    await page.getByLabel('He leído y autorizo de forma expresa el tratamiento de mis datos biométricos.').check()
+    await start.click()
+    await page.getByRole('alert').filter({ hasText: 'Te quedan 4 intentos' }).waitFor()
+    assert.deepEqual(state.biometricRequests, [{ path: '/biometrics/enrollment/session', body: { code: 'ZZZZ-ZZZZ', consent: true, consentVersion: 'fixture-consent' } }])
+  })
+  await run('MVP3 HU20/HU19-6: el administrador emite un código tras verificar identidad y autoriza un inicio asistido', { admin: true, pendingActivity: true }, async ({ page, state }) => {
+    await login(page, 'A')
+    await page.getByTitle('Supervisión', { exact: true }).click()
+    await page.getByRole('button', { name: 'Emitir código', exact: true }).click()
+    const form = page.getByRole('form', { name: 'Emitir código para Técnico B' })
+    await form.getByLabel('¿Cómo verificaste su identidad?').selectOption('IN_PERSON_ID')
+    assert.equal(await form.getByRole('button', { name: 'Emitir código' }).isDisabled(), true, 'Exige confirmar la verificación de identidad')
+    await form.getByLabel(/Confirmo que verifiqué la identidad/).check()
+    await form.getByRole('button', { name: 'Emitir código' }).click()
+    await page.locator('.issued-code code').filter({ hasText: 'ABCD-EF23' }).waitFor()
+    assert.deepEqual(state.biometricRequests[0].body, { identityCheckMethod: 'IN_PERSON_ID', identityConfirmed: true, note: '' })
+
+    await page.getByRole('button', { name: 'Inicio asistido: TAREA_PRIVADA_B' }).click()
+    const assisted = page.getByRole('dialog', { name: 'Inicio asistido' })
+    await assisted.getByLabel(/Verifiqué la identidad/).check()
+    await assisted.getByLabel('Motivo del inicio asistido').fill('Cédula verificada en sitio')
+    await assisted.getByRole('button', { name: 'Autorizar inicio' }).click()
+    await page.getByRole('status').filter({ hasText: 'Inicio asistido registrado' }).waitFor()
+    assert.deepEqual(state.biometricRequests[1], { path: '/admin/tasks/B/start', body: { identityConfirmed: true, reason: 'Cédula verificada en sitio' } })
+    assert.equal(await page.getByRole('button', { name: 'Inicio asistido: TAREA_PRIVADA_B' }).count(), 0)
   })
   await run('Voz: el informe dictado se reparte por secciones y respeta los demás campos', {}, async ({ page, state }) => {
     await login(page, 'A'); await openDetail(page)

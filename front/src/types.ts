@@ -44,7 +44,7 @@ export type TaskEvidence = {
   url: string
 }
 
-export type AdminActivity = Task & { owner: Pick<User, '_id' | 'name' | 'email'> }
+export type AdminActivity = Task & { owner: Pick<User, '_id' | 'name' | 'email'>; startLog?: TaskStartLogEntry[] }
 export type AdminEquipment = Equipment & { owner: string }
 
 export type AuthResult = { token: string; user: User }
@@ -57,3 +57,37 @@ export type VoiceTaskDraft = {
 }
 
 export type VoiceDocumentationDraft = { text: string; sections: Partial<Documentation> }
+
+// ---------- MVP3: biometría con Amazon Rekognition ----------
+
+export type BiometricStatus = {
+  configured: boolean
+  enrolled: boolean
+  enrolledAt: string | null
+  consentAt: string | null
+  consentVersion: string
+}
+
+/** Sesión de Face Liveness creada por el backend y credenciales temporales para transmitir el video. */
+export type LivenessStart = {
+  sessionId: string
+  region: string
+  credentials: { accessKeyId: string; secretAccessKey: string; sessionToken: string; expiration: string }
+}
+
+export type IdentityCheckMethod = 'IN_PERSON_ID' | 'VIDEO_CALL_ID' | 'HR_RECORD'
+
+export type AdminBiometricTechnician = Pick<User, '_id' | 'name' | 'email'> & {
+  enrolledAt: string | null
+  activeCode: { expiresAt: string; attemptsLeft: number } | null
+}
+
+export type TaskStartLogEntry = {
+  _id: string
+  method: 'FACE' | 'ADMIN'
+  outcome: 'APPROVED' | 'REJECTED'
+  reason: string
+  note: string
+  authorizedBy: { name: string } | null
+  createdAt: string
+}

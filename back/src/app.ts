@@ -10,6 +10,7 @@ import adminRoutes from './modules/admin/admin.routes'
 import equipmentRoutes from './modules/equipment/equipment.routes'
 import taskRoutes from './modules/tasks/task.routes'
 import voiceRoutes from './modules/voice/voice.routes'
+import biometricRoutes from './modules/biometrics/biometrics.routes'
 import { HttpError } from './utils/HttpError'
 
 const app = express()
@@ -26,6 +27,7 @@ app.use('/api/admin', adminRoutes)
 app.use('/api/equipment', equipmentRoutes)
 app.use('/api/tasks', taskRoutes)
 app.use('/api/voice', voiceRoutes)
+app.use('/api/biometrics', biometricRoutes)
 
 const errorHandler: ErrorRequestHandler = (error: unknown, _request, response, _next) => {
   if (error instanceof HttpError) {

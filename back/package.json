@@ -8,9 +8,11 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "seed:test-user": "tsx src/scripts/seedTestUser.ts",
-    "test": "tsx --test src/modules/tasks/task-status.test.ts src/modules/tasks/evidence-validation.test.ts src/modules/voice/voice-clients.test.ts src/modules/voice/voice-dictation.test.ts src/regression.test.ts"
+    "test": "tsx --test src/modules/tasks/task-status.test.ts src/modules/tasks/evidence-validation.test.ts src/modules/voice/voice-clients.test.ts src/modules/voice/voice-dictation.test.ts src/modules/biometrics/biometric-units.test.ts src/modules/biometrics/biometric-routes.test.ts src/regression.test.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-rekognition": "^3.1183.0",
+    "@aws-sdk/client-sts": "^3.1183.0",
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
